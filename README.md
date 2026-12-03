@@ -23,6 +23,12 @@ The scripted demo prints its private evidence directory and `report.json`. It ex
 
 ## Developer examples
 
+### OpenClaw: Approve a synthetic row export
+
+OpenClaw proposes a local export of synthetic rows, and an operator must separately approve the request before it can run. The local checks run without a model or API key, independently of the full model demo.
+
+From the repository root, run `cd examples/openclaw` and follow [Install](examples/openclaw/README.md#install).
+
 ### Try exact approval as an operator
 
 Run `npm run manual` in an interactive terminal. It creates a private temporary evidence directory. To choose the location, pass an absolute path after `--` under an existing parent. The path must be new or an empty canonical directory you own with mode `0700`.
@@ -56,7 +62,7 @@ The host issues operation handles, binds agent attribution, validates input, der
 
 ## Security and trust boundaries
 
-The supported environment is one foreground process on a trusted Linux host with synthetic actions, local identities, and private local storage. The host operator and developer are responsible for identity, facts, and handler correctness. Production authentication, distributed execution, enterprise fleet management, comprehensive security assurance, OpenClaw and Hermes integrations, and constitutional compliance certification are outside the verified scope. [Security policy and proposed private reporting](SECURITY.md)
+The supported environment is one foreground process on a trusted Linux host with synthetic actions, local identities, and private local storage. The host operator and developer are responsible for identity, facts, and handler correctness. OpenClaw verification covers a supervised, single-user, local reference example. Production authentication, distributed execution, enterprise fleet management, comprehensive security assurance, general-purpose or production-grade OpenClaw integrations, Hermes integrations, and constitutional compliance certification are outside the verified scope. [Security policy and proposed private reporting](SECURITY.md)
 
 ## Governance
 
