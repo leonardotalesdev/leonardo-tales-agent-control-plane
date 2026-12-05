@@ -27,6 +27,8 @@ The staging response, audit chronology, and creation time of the sole effect fil
 | Direct MCP verification | Used a separate synthetic Task and human-recorded decisions through the operator CLI. It exercised attributed execution, shared allowance, policy and scope refusals, and replay. Two effects consumed seven rows against the ten-row cap. An over-cap proposal was blocked. Replay returned the original evidence ID, left the effect count at two, and left the allowance at 7 settled, 0 held, and 3 remaining. |
 | Model-driven replay | Unverified. The model-driven experiment ended after the successful resumption. |
 
+**Independent supervised test: DeepSeek variant.** On December 4, 2026, Ricardo Almeida ran the OpenClaw two-row example on Ubuntu 24.04.5 LTS using DeepSeek V4.1 Flash via dl.new instead of the documented Codex workflow. He reported zero result files before human approval in a separate terminal, and exactly one file containing only `[1,2]` after the original operation resumed. Replay was not tested in this run. [Test report](https://ai.lounge.ai/p/could-one-linux-developer-try-this-openclaw-approval-demo-dec-4-2026#c-b6360e6b-f862-48f7-8af8-3c4c4031561a)
+
 ## Identity and delegation provenance
 
 The traceability question is who acted, on whose behalf, and under which permissions. The local records answer it at the following levels. [Bank of England Financial Policy Committee record, paragraph 57](https://www.bankofengland.co.uk/financial-policy-committee-record/2026/november-2026)
