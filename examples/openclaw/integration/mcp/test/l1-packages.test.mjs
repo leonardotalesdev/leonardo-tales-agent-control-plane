@@ -1,5 +1,5 @@
 // Build ACP at the repository root (npm ci && npm run build). In integration/mcp,
-// run npm ci, then L1_GATEWAY_TARBALL=/path/to/candidate.tgz npm run test:l1-packages.
+// run npm ci, then L1_GATEWAY_TARBALL=/path/to/action-gateway-0.3.0-rc.1.tgz npm run test:l1-packages.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -29,8 +29,9 @@ const entryDigests = {
   candidateGateway: '713eca9faa11f6a509ebe5546d167c087cc42217e921207afa55a80df58bf76c',
   policy: '712339d422e2257ace24a972131b42884660a65b981ac8a9344076b13960135d',
 };
-// Gateway 89c2f1c572c39cad0114d6c1fa951f53475ca98a, CI job 144899898937.
-const candidateIntegrity = 'tSi5X873lNyf91xanPDIx3mVvOD6YsSmq/KnyOIr1SsPQ0IrwxlloK7u9xogv/kASVXr7vJdxhKHdwx+WS2c2w==';
+// Exact public npm release, not the movable next/latest tags.
+const candidateVersion = '0.3.0-rc.1';
+const candidateIntegrity = 'zwggwUfb+j16ENtWIb9fAhO4pk02qvn6dZAPdgljEE6UPboKLI1DIc42uUog89ANY8JOhDEpgCNzM4tFRR8QIQ==';
 
 async function consumer(directory, hostSource, nestedGateway, outerGateway) {
   await mkdir(directory);
@@ -152,14 +153,16 @@ async function seedR1(taskRoot, config) {
 }
 
 async function setupCandidate(t) {
-  assert.ok(process.env.L1_GATEWAY_TARBALL, 'set L1_GATEWAY_TARBALL to the packed Gateway at 89c2f1c');
+  assert.ok(process.env.L1_GATEWAY_TARBALL, `set L1_GATEWAY_TARBALL to the official npm Gateway ${candidateVersion} archive`);
   const archive = resolve(process.env.L1_GATEWAY_TARBALL);
-  assert.equal(createHash('sha512').update(await readFile(archive)).digest('base64'), candidateIntegrity);
+  assert.equal(createHash('sha512').update(await readFile(archive)).digest('base64'), candidateIntegrity, 'Gateway npm archive SHA-512 mismatch');
   const root = await realpath(await mkdtemp(join(tmpdir(), 'acp-l1-packages-')));
   t.after(() => rm(root, { recursive: true, force: true }));
   const candidate = join(root, 'gateway-candidate');
   await mkdir(candidate);
   await command('tar', ['-xzf', archive, '--strip-components=1', '-C', candidate]);
+  const { name, version } = await json(join(candidate, 'package.json'));
+  assert.deepEqual([name, version], ['@leonardo-tales/action-gateway', candidateVersion]);
   return { root, candidate };
 }
 
