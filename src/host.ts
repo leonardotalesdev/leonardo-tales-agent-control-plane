@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, statfs } from 'node:fs/promises'
 import {
   createActionGateway, type ActionInput, type ActionReceipt, type ActionReview,
 } from '@leonardo-tales/action-gateway'
@@ -59,6 +59,7 @@ type HostOptions = {
   agents: readonly Agent[]
   approverId: string
   review(request: OperatorReview): Promise<Decision>
+  requireL1?: true
   unknownAfterEffect?: boolean
   catalog?: typeof fixtureCatalog
 }
@@ -116,7 +117,7 @@ const forbidden = () => ({ decision: 'BLOCKED', reason: 'forbidden' } as const)
 const pausedRefusal = () => ({ decision: 'BLOCKED', reason: 'task-paused' } as const)
 
 export async function openHost(options: HostOptions) {
-  const { directory, approverId, review, unknownAfterEffect = false, catalog = fixtureCatalog } = options
+  const { directory, approverId, review, requireL1, unknownAfterEffect = false, catalog = fixtureCatalog } = options
   const task = Object.freeze({ ...options.task })
   const agents = options.agents.map(({ id, runs }) => ({ id, runs: [...runs] }))
   const runIds = agents.flatMap(agent => agent.runs)
@@ -139,6 +140,10 @@ export async function openHost(options: HostOptions) {
     action: { id: action.id, revision: action.revision, unit: action.unit },
     policy: action.policy,
   })
+  const gatewayDirectory = join(directory, 'gateway')
+  // Strict mode opens only operator-provisioned storage. A refusal must also
+  // precede the ACP lock and Task manifest. Gateway callbacks run on submission.
+  const strictGateway = requireL1 === true ? await openStrictGateway() : undefined
   const store = await openStore(directory)
   const executorId = 'core-host'
   let busy = false
@@ -251,18 +256,30 @@ export async function openHost(options: HostOptions) {
     return { ...receipt, attribution }
   }
 
-  try {
-    const manifest = { task, agents, approverId, executorId, policyDigest, unknownAfterEffect }
-    const previous = await store.read<TaskManifest>('task.json')
-    if (previous === null) await store.create('task.json', manifest)
-    else if (manifestDigest(previous) !== manifestDigest(manifest)) throw new Error('store-record-conflict')
-    const admission = await store.read<{ paused: boolean }>('admission.json')
-    if (admission !== null && typeof admission.paused !== 'boolean') throw new Error('invalid-admission-state')
-    paused = admission?.paused ?? false
-    const gatewayDirectory = join(directory, 'gateway')
-    await mkdir(gatewayDirectory, { mode: 0o700, recursive: true })
-    const gateway = await createActionGateway({
-      directory: gatewayDirectory,
+  async function openStrictGateway() {
+    // Linux procfs has no directory for PID 0. Exercise the same constructor
+    // with both settings before giving it the real Task path.
+    const proc = await statfs('/proc').catch(() => null)
+    if (proc?.type !== 0x9fa0) throw new Error('l1-package-support-required')
+    await expectProbeRefusal(false, 'ENOENT')
+    await expectProbeRefusal(true, 'l1-activation-required')
+    return openGateway(gatewayDirectory)
+  }
+
+  async function expectProbeRefusal(requireL1: boolean, expected: string) {
+    try {
+      await openGateway('/proc/0', requireL1)
+    } catch (cause) {
+      if (cause instanceof Error && 'code' in cause && cause.code === expected) return
+      throw new Error('l1-package-support-required', { cause })
+    }
+    throw new Error('l1-package-support-required')
+  }
+
+  function openGateway(target: string, strict = requireL1 === true) {
+    return createActionGateway({
+      directory: target,
+      ...(strict ? { requireL1: true } : {}),
       task: { id: task.id, cap: task.cap, unit: action.unit, expiresAt: task.expiresAt },
       approverId,
       tool: {
@@ -318,6 +335,18 @@ export async function openHost(options: HostOptions) {
         return approval.decision
       },
     })
+  }
+
+  try {
+    const manifest = { task, agents, approverId, executorId, policyDigest, unknownAfterEffect }
+    const previous = await store.read<TaskManifest>('task.json')
+    if (previous === null) await store.create('task.json', manifest)
+    else if (manifestDigest(previous) !== manifestDigest(manifest)) throw new Error('store-record-conflict')
+    const admission = await store.read<{ paused: boolean }>('admission.json')
+    if (admission !== null && typeof admission.paused !== 'boolean') throw new Error('invalid-admission-state')
+    paused = admission?.paused ?? false
+    if (!strictGateway) await mkdir(gatewayDirectory, { mode: 0o700, recursive: true })
+    const gateway = strictGateway ?? await openGateway(gatewayDirectory)
 
     function readPolicy(operationHandle: string) {
       return store.read<PolicyObservation>(`policy-${operationHandle}.json`)

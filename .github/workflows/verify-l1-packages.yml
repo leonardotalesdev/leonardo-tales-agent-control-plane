@@ -1,0 +1,48 @@
+name: Verify ACP L1 packages
+
+on:
+  pull_request:
+    branches: [main]
+  merge_group:
+
+permissions:
+  contents: read
+
+jobs:
+  l1-packages:
+    name: ACP L1 package matrix
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: acp
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: leonardotalesdev/leonardo-tales-action-gateway
+          ref: 89c2f1c572c39cad0114d6c1fa951f53475ca98a
+          path: gateway-candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.3'
+      - name: Pack the pinned Gateway candidate without running package scripts
+        working-directory: gateway-candidate
+        run: |
+          pack_dir="$(mktemp -d "$RUNNER_TEMP/acp-gateway.XXXXXX")"
+          file="$(npm pack --ignore-scripts --silent --pack-destination "$pack_dir")"
+          test -f "$pack_dir/$file"
+          printf 'L1_GATEWAY_TARBALL=%s\n' "$pack_dir/$file" >> "$GITHUB_ENV"
+      - name: Verify ACP against locked dependencies
+        working-directory: acp
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          npm run build
+      - name: Verify the complete installed package matrix and protected R3
+        working-directory: acp/examples/openclaw/integration/mcp
+        run: |
+          npm ci
+          npm run test:l1-packages

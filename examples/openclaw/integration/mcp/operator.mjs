@@ -1,10 +1,10 @@
 import { resolve } from 'node:path';
-import { initializeTask, loadTask } from './task.mjs';
+import { initializeTask, loadTask, openInitialTask, prepareL1Task } from './task.mjs';
 import { getRequest, listRequests, recordDecision } from './reviews.mjs';
 
 process.umask(0o077);
 const [command, path, requestId, requestDigest, ...extra] = process.argv.slice(2);
-const usage = 'Expected init|init-verification DIR, list CONFIG, show CONFIG ID, or approve|deny CONFIG ID DIGEST';
+const usage = 'Expected init|init-verification|prepare-l1 DIR, open|list CONFIG, show CONFIG ID, or approve|deny CONFIG ID DIGEST';
 
 async function main() {
   if (!path || extra.length) throw new Error(usage);
@@ -13,6 +13,15 @@ async function main() {
     case 'init-verification':
       if (requestId) break;
       return initializeTask(resolve(path), command === 'init-verification');
+    case 'prepare-l1':
+      if (requestId !== undefined) break;
+      return prepareL1Task(resolve(path));
+    case 'open': {
+      if (requestId !== undefined) break;
+      const configFile = resolve(path);
+      await openInitialTask(await loadTask(configFile));
+      return configFile;
+    }
     case 'list':
       if (requestId) break;
       return listRequests((await loadTask(resolve(path))).paths);

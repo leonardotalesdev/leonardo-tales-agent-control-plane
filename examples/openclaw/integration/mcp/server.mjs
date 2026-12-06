@@ -49,8 +49,11 @@ server.registerTool('synthetic_rows', {
     const reason = error.code ?? error.message;
     console.error('ACP request did not complete:', reason);
     const context = operationHandle === undefined ? {} : { operationHandle };
+    const l1Error = task.config.requireL1 === true &&
+      (reason === 'l1-package-support-required' || reason === 'l1-activation-required');
+    const publicError = reason === 'run-not-ready' || l1Error ? reason : 'request-incomplete';
     return {
-      ...result({ ...context, error: reason === 'run-not-ready' ? 'run-not-ready' : 'request-incomplete' }),
+      ...result({ ...context, error: publicError }),
       isError: true,
     };
   });

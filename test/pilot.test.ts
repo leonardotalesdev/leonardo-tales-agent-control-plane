@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
@@ -60,6 +60,22 @@ function receipt(result: PilotResult | null) {
 async function readRecord(directory: string, name: string) {
   return JSON.parse(await readFile(join(directory, name), 'utf8'))
 }
+
+test('a direct L1-required host rejects the locked released Gateway before opening Task storage', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'core-pilot-l1-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const gateway = join(directory, 'gateway')
+  await mkdir(gateway, { mode: 0o700 })
+  const modified = async () => Promise.all([directory, gateway].map(async path => (await stat(path, { bigint: true })).ctimeNs))
+  const before = await modified()
+  await assert.rejects(openHost({
+    directory, requireL1: true, task: makeTask('test-task', new Date(Date.now() + 3_600_000).toISOString()),
+    agents: [{ id: 'agent-a', runs: ['run-a'] }], approverId: 'human-reviewer',
+    review: async () => assert.fail('unexpected operator review'),
+  }), { message: 'l1-package-support-required' })
+  assert.deepEqual(await readdir(directory, { recursive: true }), ['gateway'])
+  assert.deepEqual(await modified(), before)
+})
 
 test('one approved action charges four rows and leaves one independently observed effect', async t => {
   const f = await setup(t)

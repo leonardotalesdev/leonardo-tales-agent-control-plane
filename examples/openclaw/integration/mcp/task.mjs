@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { lstat, mkdir, readdir, realpath } from 'node:fs/promises';
+import { lstat, mkdir, readdir, realpath, statfs } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { openHost } from '@leonardo-tales/agent-control-plane';
 import { readJson, review, writeOnce } from './reviews.mjs';
@@ -23,7 +23,7 @@ async function checkPrivateDirectory(directory) {
   }
 }
 
-export async function initializeTask(directory, verification = false) {
+async function createTaskLayout(directory, verification) {
   await mkdir(directory, { mode: 0o700 });
   const root = await realpath(directory);
   const paths = taskPaths(root);
@@ -47,10 +47,64 @@ export async function initializeTask(directory, verification = false) {
       { id: 'verification-budget', runs: ['verification-budget-run'] },
     );
   }
-  const host = await openHost({ ...config, directory: paths.state, review: async () => 'PENDING' });
-  await host.close();
+  return { root, config, paths };
+}
+
+async function saveConfig(root, config) {
   await writeOnce(root, configName, config);
   return join(root, configName);
+}
+
+function checkL1Option(config) {
+  if (Object.hasOwn(config, 'requireL1') && config.requireL1 !== true) {
+    throw new Error('requireL1 must be JSON true when present in adapter.json');
+  }
+}
+
+// Exercise the actual host entry before giving it the Task path. A legacy ACP
+// fails resolving the missing parent and cannot acquire a lock or create files.
+async function checkL1Support(open) {
+  let unexpectedHost;
+  try {
+    if ((await statfs('/proc')).type !== 0x9fa0) throw new Error('procfs unavailable');
+    unexpectedHost = await open('/proc/0/acp-task');
+  } catch (cause) {
+    if (cause?.code === 'l1-activation-required') return;
+    throw new Error('l1-package-support-required', { cause });
+  }
+  try {
+    await unexpectedHost.close();
+  } catch (cause) {
+    throw new Error('l1-package-support-required', { cause });
+  }
+  throw new Error('l1-package-support-required');
+}
+
+async function openConfiguredHost({ config, paths }, reviewRequest, reopening = false) {
+  checkL1Option(config);
+  const open = directory => openHost({ ...config, directory, review: reviewRequest });
+  if (config.requireL1 === true) await checkL1Support(open);
+  if (reopening && (await readdir(paths.state)).length === 0) {
+    throw new Error('The operator-initialized ACP state is missing');
+  }
+  return open(paths.state);
+}
+
+export async function openInitialTask(task) {
+  const host = await openConfiguredHost(task, async () => 'PENDING');
+  await host.close();
+}
+
+export async function initializeTask(directory, verification = false) {
+  const task = await createTaskLayout(directory, verification);
+  await openInitialTask(task);
+  return saveConfig(task.root, task.config);
+}
+
+export async function prepareL1Task(directory) {
+  // The operator needs the Task identity before the first L1-required open.
+  const { root, config } = await createTaskLayout(directory, false);
+  return saveConfig(root, { ...config, requireL1: true });
 }
 
 export async function loadTask(configFile) {
@@ -68,15 +122,13 @@ export async function loadTask(configFile) {
   if (config?.task?.actionId !== actionId || config.task.actionRevision !== actionRevision) {
     throw new Error('Only the pinned synthetic fixture is supported');
   }
+  checkL1Option(config);
   const paths = taskPaths(root);
   await checkPrivateDirectory(join(root, 'reviews'));
   for (const path of Object.values(paths)) await checkPrivateDirectory(path);
   return { config, paths };
 }
 
-export async function openTask({ config, paths }) {
-  if ((await readdir(paths.state)).length === 0) {
-    throw new Error('The operator-initialized ACP state is missing');
-  }
-  return openHost({ ...config, directory: paths.state, review: request => review(paths, request) });
+export async function openTask(task) {
+  return openConfiguredHost(task, request => review(task.paths, request), true);
 }
