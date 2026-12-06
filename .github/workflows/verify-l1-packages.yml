@@ -18,22 +18,18 @@ jobs:
         with:
           path: acp
           persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          repository: leonardotalesdev/leonardo-tales-action-gateway
-          ref: 89c2f1c572c39cad0114d6c1fa951f53475ca98a
-          path: gateway-candidate
-          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '24.22.3'
-      - name: Pack the pinned Gateway candidate without running package scripts
-        working-directory: gateway-candidate
+      - name: Download Gateway 0.3.0-rc.1 from the npm registry
         run: |
-          pack_dir="$(mktemp -d "$RUNNER_TEMP/acp-gateway.XXXXXX")"
-          file="$(npm pack --ignore-scripts --silent --pack-destination "$pack_dir")"
-          test -f "$pack_dir/$file"
-          printf 'L1_GATEWAY_TARBALL=%s\n' "$pack_dir/$file" >> "$GITHUB_ENV"
+          set -euo pipefail
+          archive_dir="$(mktemp -d "$RUNNER_TEMP/acp-gateway.XXXXXX")"
+          archive="$archive_dir/action-gateway-0.3.0-rc.1.tgz"
+          curl --disable --fail --silent --show-error --proto '=https' --retry 2 --max-time 45 \
+            --output "$archive" \
+            'https://registry.npmjs.org/@leonardo-tales/action-gateway/-/action-gateway-0.3.0-rc.1.tgz'
+          printf 'L1_GATEWAY_TARBALL=%s\n' "$archive" >> "$GITHUB_ENV"
       - name: Verify ACP against locked dependencies
         working-directory: acp
         run: |
