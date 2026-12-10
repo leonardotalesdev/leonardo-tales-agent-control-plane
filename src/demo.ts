@@ -73,7 +73,7 @@ async function operatorCommand(terminal: Terminal | undefined, command: 'PAUSE' 
 async function submitFixture(client: Client, handle: string, terminal?: Terminal) {
   let result = await client.submit(handle)
   while (terminal && result.decision === 'APPROVAL_REQUIRED') {
-    const answer = await terminal.question('Type REVIEW to retry this pending request or STOP to leave it pending: ')
+    const answer = await terminal.question('\nNo approval was recorded. This request is still pending.\nType REVIEW to review it again, or STOP to leave it pending: ')
     if (answer.trim() !== 'REVIEW') return result
     result = await client.submit(handle)
   }
