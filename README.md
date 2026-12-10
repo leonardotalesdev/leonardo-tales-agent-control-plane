@@ -10,6 +10,15 @@ Version 0.1.0 demonstrates these controls with synthetic actions and local ident
 
 Use Linux with Node.js 22.22.2 and npm 11.21.3 to reproduce the verified source workflow. The source commands use Node's native TypeScript type stripping. Use a private, owner-controlled Task directory on a local filesystem with durable rename and sync operations. The workflow needs no LLM account.
 
+Before installing dependencies, check your versions:
+
+```sh
+node -v
+npm -v
+```
+
+For the verified source workflow, expect `v22.22.2` and `11.21.3`, respectively. If a command is missing or a version differs, use an isolated Linux setup for an exact reproduction. You do not need to replace your system's Node.js installation for the demo.
+
 From the distributed source directory, run the locked installation and checks.
 
 ```sh
